@@ -35,6 +35,10 @@ Firmware lives in [`firmware/`](firmware/), one folder per version, see its
 history for the bring-up (10-bit vs 14-bit PWM resolution, the S3's 8-channel
 LEDC limit, extending to MCPWM, then moving to the PCA9685).
 
+`firmware/tuft_pot_servo_test_v0_1` is an early bench test (a pot sweeping
+one servo). `cutfiles/slot_grid_4x4/` is the laser-cut slot grid for the
+corrugated card box, with the script that generates it.
+
 ## Console
 
 **[sui001.github.io/tuft →](https://sui001.github.io/tuft/)**
