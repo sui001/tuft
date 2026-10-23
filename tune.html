@@ -29,7 +29,7 @@
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 320px; }
   .grid button { aspect-ratio: 1; font-size: 20px; font-weight: 700; padding: 0; }
   .grid button.sel { background: var(--accent); color: #000; border-color: var(--accent); }
-  #pulses button.sel, #patterns button.sel { background: var(--cyan); color: #000; border-color: var(--cyan); }
+  #pulses button.sel, #patterns button.sel, #dirs button.sel { background: var(--cyan); color: #000; border-color: var(--cyan); }
   .grid button.corner:not(.sel) { border-color: var(--warn); }
   .hint { color: var(--text); font-size: 14px; margin-top: 8px; }
   label { display: block; margin: 14px 0 4px; font-weight: 600; }
@@ -50,7 +50,7 @@
 <main>
   <span class="ver">page v<span id="pagever"></span> / firmware <span id="fwver">?</span></span>
   <h1>Tuft sway tuner</h1>
-  <p class="sub">Any set of servos, in step or as a wave, everything else holds still. Needs firmware tuft_esp16_tune_v2_0 (direct ESP) or tuft_pca16_tune_v1_2 (PCA9685), and Chrome or Edge.</p>
+  <p class="sub">Any set of servos, in step or as a wave, everything else holds still. Needs firmware tuft_esp16_tune_v2_1 (direct ESP) or tuft_pca16_tune_v1_2 (PCA9685), and Chrome or Edge.</p>
   <div id="nosupport">This browser has no Web Serial. Open the page in Chrome or Edge.</div>
 
   <div class="row">
@@ -77,6 +77,9 @@
       <div class="btns" id="patterns" style="margin-top:0"></div>
       <label>Wave lag between neighbours <span id="lV"></span></label>
       <input id="l" type="range" min="0" max="180" step="5" value="90">
+      <label>Wave travels</label>
+      <div class="btns" id="dirs" style="margin-top:0"></div>
+      <p class="hint">Rods sway front to back (1 towards 5). Front to back = the wave runs along the sway, row by row (1-4, then 5-8...). Side to side = across it, column by column. Diagonal = 1 to 16, as v2.0. Needs v2.1 firmware.</p>
       <p class="hint">Changing pattern or lag eases everything to centre first, then back in.</p>
       <label>Servo pulses</label>
       <div class="btns" id="pulses" style="margin-top:0"></div>
@@ -107,6 +110,7 @@
         <span>Servos swaying</span><b id="lServo">-</b>
         <span>Amplitude now / target</span><b id="lAmp">-</b>
         <span>Pattern</span><b id="lPat">-</b>
+        <span>Wave travels</span><b id="lDir">-</b>
         <span>Pulses</span><b id="lPulse">-</b>
         <span>Frame time (want 20 ms)</span><b id="lTick">-</b>
         <span>I2C readback errors</span><b id="lI2c">-</b>
@@ -127,9 +131,12 @@ const ROD_MM = 1100;
 let port, writer, chosen = new Set([1]), pattern = 0;
 const PATTERNS = ['In step', 'Wave', 'Scattered'];
 let stagger = 1;
-const PAGE_VERSION = '1.3';
+// index = firmware D value
+const DIRS = ['Diagonal', 'Front to back', 'Side to side'];
+let dir = 1;
+const PAGE_VERSION = '1.4';
 // firmware this page speaks to; bump with any protocol change
-const FIRMWARES = { '1.2': 'PCA9685', '2.0': 'direct ESP' };
+const FIRMWARES = { '1.2': 'PCA9685, no direction', '2.0': 'direct ESP, no direction', '2.1': 'direct ESP' };
 $('pagever').textContent = PAGE_VERSION;
 
 if (!('serial' in navigator)) $('nosupport').style.display = 'block';
@@ -178,6 +185,17 @@ function paintPatterns() {
   [...$('patterns').children].forEach((b, i) => b.classList.toggle('sel', i === pattern));
 }
 paintPatterns();
+
+DIRS.forEach((name, i) => {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => { dir = i; paintDirs(); send('D' + i); };
+  $('dirs').appendChild(b);
+});
+function paintDirs() {
+  [...$('dirs').children].forEach((b, i) => b.classList.toggle('sel', i === dir));
+}
+paintDirs();
 
 ['Together', 'Staggered'].forEach((name, i) => {
   const b = document.createElement('button');
@@ -238,6 +256,8 @@ function parseStatus(line) {
   $('lServo').textContent = m[1] + (m[6] === '1' ? '' : ' (stopped)');
   $('lAmp').textContent = (+m[2]).toFixed(2) + ' / ' + (+m[3]).toFixed(2) + ' deg';
   $('lPat').textContent = PATTERNS[+m[7]] + (m[7] === '1' ? ', lag ' + m[8] + ' deg' : '');
+  const d = line.match(/ dir (\d)/);
+  $('lDir').textContent = d ? DIRS[+d[1]] : 'Diagonal (fixed)';
   $('lPulse').textContent = m[9] === '1' ? 'Staggered' : 'Together';
   $('lTick').textContent = m[10] + ' ms';
   $('lTick').className = +m[10] > 25 ? 'bad' : '';
@@ -260,6 +280,7 @@ $('connect').onclick = async () => {
     await send('C' + $('c').value);
     await send('W' + pattern);
     await send('L' + $('l').value);
+    await send('D' + dir);
     await send('O' + stagger);
     readLoop();
     await send('V');

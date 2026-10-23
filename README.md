@@ -27,8 +27,10 @@ From v7.0 they run off a PCA9685 over I2C (SDA GPIO9, SCL GPIO10), which frees
 the ESP's pins and scales by adding boards.
 
 **Sway tuner: [sui001.github.io/tuft/tune.html](https://sui001.github.io/tuft/tune.html)**
-(Chrome/Edge, USB). Drives `firmware/tuft_pca16_tune_v1_2` over Web Serial: pick any
-set of servos, sway size, period, in step / wave / scattered. The page shows its own
+(Chrome/Edge, USB). Drives `firmware/tuft_esp16_tune_v2_1` (the direct-ESP perfboard
+rig; `tuft_pca16_tune_v1_2` for the old PCA9685 board) over Web Serial: pick any set
+of servos, sway size, period, in step / wave / scattered, and which way the wave
+travels (front to back, side to side, diagonal). The page shows its own
 version and the firmware's, and warns if they don't match.
 
 Firmware lives in [`firmware/`](firmware/), one folder per version, see its
