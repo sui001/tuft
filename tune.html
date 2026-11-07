@@ -128,13 +128,13 @@
 const $ = id => document.getElementById(id);
 const DEG_PER_TICK = (1e6 / 50 / 4096) * 180 / 1900;   // 4.88us over 1900us for 180 deg
 const ROD_MM = 1100;
-let port, writer, chosen = new Set([1]), pattern = 0;
+let port, writer, reader, readDone, chosen = new Set([1]), pattern = 0;
 const PATTERNS = ['In step', 'Wave', 'Scattered'];
 let stagger = 1;
 // index = firmware D value
 const DIRS = ['Diagonal', 'Front to back', 'Side to side'];
 let dir = 1;
-const PAGE_VERSION = '1.4';
+const PAGE_VERSION = '1.5';
 // firmware this page speaks to; bump with any protocol change
 const FIRMWARES = { '1.2': 'PCA9685, no direction', '2.0': 'direct ESP, no direction', '2.1': 'direct ESP' };
 $('pagever').textContent = PAGE_VERSION;
@@ -266,13 +266,37 @@ function parseStatus(line) {
   return true;
 }
 
+function showConnected(on) {
+  $('connect').textContent = on ? 'Disconnect' : 'Connect to ESP';
+  $('connect').className = on ? 'stop' : '';
+}
+
+// let go of the port so the uploader or another tab can have it; the board
+// carries on doing whatever it was doing
+async function disconnect() {
+  const p = port;
+  port = null;
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { await readDone; } catch (e) {}
+  try { if (writer) writer.releaseLock(); } catch (e) {}
+  writer = reader = null;
+  try { if (p) await p.close(); } catch (e) { log('close: ' + e.message); }
+  $('status').textContent = 'disconnected';
+  $('status').className = 'off';
+  $('fwver').textContent = '?';
+  $('fwver').className = '';
+  showConnected(false);
+}
+
 $('connect').onclick = async () => {
+  if (port) { await disconnect(); return; }
   try {
     port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
     writer = port.writable.getWriter();
     $('status').textContent = 'connected';
     $('status').className = 'ok';
+    showConnected(true);
     // push the page's settings so board and page agree
     sendMask();
     await send('A' + $('a').value);
@@ -304,7 +328,9 @@ function checkVersion(v) {
 }
 
 async function readLoop() {
-  const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+  const decoder = new TextDecoderStream();
+  readDone = port.readable.pipeTo(decoder.writable).catch(() => {});
+  reader = decoder.readable.getReader();
   let buf = '';
   try {
     while (true) {
@@ -322,11 +348,10 @@ async function readLoop() {
       }
     }
   } catch (e) {
-    log('serial closed: ' + e.message);
+    if (port) log('serial closed: ' + e.message);
   }
-  $('status').textContent = 'disconnected';
-  $('status').className = 'off';
-  writer = null;
+  // unplugged, or the board reset: tidy up as if Disconnect was pressed
+  if (port) await disconnect();
 }
 </script>
 </body>
